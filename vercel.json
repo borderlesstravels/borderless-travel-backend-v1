@@ -1,5 +1,8 @@
 {
   "functions": {
+    "pages/api/cron/credit.js": {
+      "maxDuration": 60
+    },
     "pages/api/[[...path]].js": {
       "maxDuration": 60,
       "memory": 1024

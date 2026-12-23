@@ -24,6 +24,7 @@ test("intake needs authentication and webhook settings without leaking their val
     JWT_ADMIN_SECRET_KEY: "admin-example",
     JWT_USER_SECRET_KEY: "user-example",
     GOTRIP_WEBHOOK_SECRET: "s".repeat(32),
+    CREDIT_TRAVELLER_KEY: Buffer.alloc(32, 1).toString("base64"),
   };
   assert.ok(checkCreditConfig(env, "intake").every((c) => c.ok));
   assert.ok(
@@ -49,6 +50,7 @@ test("accounting and ticketing require secure provider configuration and sequent
     JWT_ADMIN_SECRET_KEY: "admin",
     JWT_USER_SECRET_KEY: "user",
     GOTRIP_WEBHOOK_SECRET: "s".repeat(32),
+    CREDIT_TRAVELLER_KEY: Buffer.alloc(32, 1).toString("base64"),
     TIQWA_BEARER_TOKEN: "token",
     TIQWA_FLIGHT_API: "https://provider.example.test",
   };

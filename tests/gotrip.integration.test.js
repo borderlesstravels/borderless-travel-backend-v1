@@ -161,7 +161,7 @@ test("same supplied approval payload supports bank review without narration or a
   const list = await (
     await fetch(base + "/intents", { headers: { "u-x-key": "user" } })
   ).json();
-  assert.equal(list.data[0].fundingStatus, "bank_review_recorded");
+  assert.equal(list.data[0].fundingStatus, "provider_confirmed");
   assert.equal(list.data[0].ticketingEnabled, false);
   assert.ok(!JSON.stringify(list).includes("BANK-SAMPLE"));
 });

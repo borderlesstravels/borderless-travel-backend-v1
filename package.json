@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/security.test.js tests/gotrip.test.js tests/request-deadline.test.js tests/credit-release.test.js",
-    "test:integration": "node --test tests/transactions.integration.test.js tests/gotrip.integration.test.js tests/credit-accounting.integration.test.js",
+    "test:integration": "node --test tests/transactions.integration.test.js tests/gotrip.integration.test.js tests/credit-accounting.integration.test.js tests/credit-prepare.integration.test.js",
     "dev": "next dev -p 2023",
     "build": "next build",
     "start": "next start -p 2023",

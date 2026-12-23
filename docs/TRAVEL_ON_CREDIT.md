@@ -115,3 +115,14 @@ The admin workspace now includes Travel on Credit customer matching, confirmed b
 Raw webhook bodies are not normally retained. For a one-off payload comparison, set `GOTRIP_RAW_CAPTURE_REFERENCE` to `*`, `GOTRIP_RAW_CAPTURE_UNTIL` to an ISO timestamp 24 hours ahead, and `GOTRIP_RAW_CAPTURE_KEY` to a randomly generated 32-byte key encoded as base64. During that window, the receiver encrypts every signature-verified GoTrip event with AES-256-GCM and stores it in `creditpayloadarchives` with a 24-hour TTL. Never enable capture without the key and end time. Capture stops automatically at the configured end time. Apply the TTL index from the credit index manifest first.
 
 Retrieve an unexpired capture locally with `npm.cmd run inspect:credit-payload -- <loan-reference> [event]`. The tool asks for the MongoDB URI and capture key with masked terminal input, then requires an explicit `SHOW` confirmation before printing personal data. Do not copy payloads into logs or ordinary chat. Remove both Vercel environment variables and redeploy once the payload has been retrieved. MongoDB TTL cleanup is asynchronous.
+
+## Prepare, match and automatic fulfilment (23 December 2026)
+
+This section supersedes the bank-review requirement above: a signed, consistent `loan.approved` event on a linked loan now records funding.
+
+- `POST /api/v1/credit/intents/:id/prepare`: owner, firm key, validated travellers, `authorizedFare`, `authorizeTicket: true`. Confirms the live fare and stores traveller details encrypted (AES-256-GCM). They are erased after fulfilment, or after 30 days.
+- `POST /api/v1/credit/intents/:id/match`: `loanReference`. Links only when the signed event email equals the customer's verified email. Ten attempts per 15 minutes.
+- `GET /api/cron/credit`: requires `Authorization: Bearer $CRON_SECRET`. Rechecks the fare, reserves, allocates and, with `GOTRIP_TICKETING_ENABLED=true`, buys the ticket. Schedule every few minutes.
+- Fare differences, amounts above the customer's authorization and uncertain reservations stop as `needs_review`, listed under `preparations` in `GET /credit/review`.
+
+New configuration: `CREDIT_TRAVELLER_KEY` (32 random bytes, base64; `/prepare` returns 503 without it), `CRON_SECRET`, and `GOTRIP_AUTO_FULFIL_ENABLED` (default off). Apply the `creditpreparations` indexes from the manifest, including its TTL index. Tested only with fake providers and an ephemeral database.

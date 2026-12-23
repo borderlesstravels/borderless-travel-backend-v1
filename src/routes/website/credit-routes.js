@@ -23,6 +23,13 @@ const {
   recordFunding,
   recheckFare,
 } = require("../../services/credit-reconciliation");
+const Preparation = require("../../models/general/CreditPreparation");
+const {
+  prepareCredit,
+  matchCustomerLoan,
+  advanceLoan,
+} = require("../../services/credit-preparation");
+const { consumeAuthAttempt } = require("../../services/auth-rate-limit");
 const { withDeadline } = require("../../services/request-deadline");
 const {
   verifyUserLoginToken,
@@ -51,6 +58,17 @@ const activeCustomer = async (req, res, next) => {
     return res.status(403).json({ error: "Customer account is unavailable" });
   }
   return next();
+};
+// Best effort: the event is already stored, and the credit worker recovers misses.
+const continueLoan = async (parsed) => {
+  if (parsed.event !== "loan.approved") return;
+  try {
+    await withDeadline(advanceLoan(parsed.loanReference), 1000);
+  } catch (error) {
+    console.warn("GoTrip approval awaits follow-up", {
+      reason: error.status ? "review_required" : "temporary_failure",
+    });
+  }
 };
 router.post("/webhook", async (req, res) => {
   if (!process.env.GOTRIP_WEBHOOK_SECRET) {
@@ -90,6 +108,7 @@ router.post("/webhook", async (req, res) => {
       event: parsed.event,
       duplicate: false,
     });
+    await continueLoan(parsed);
     return res.status(202).json({ received: true });
   } catch (error) {
     if (error.code !== 11000) {
@@ -127,6 +146,7 @@ router.post("/webhook", async (req, res) => {
       event: parsed.event,
       duplicate: true,
     });
+    await continueLoan(parsed);
     return res.status(200).json({ received: true, duplicate: true });
   }
 });
@@ -179,13 +199,29 @@ router.get(
         : text(req.query.flightId, 200);
     if (req.query.flightId !== undefined && !flightId)
       return res.status(400).json({ error: "Invalid flight filter" });
-    const intents = await Intent.find({
+    const { intentId, before } = req.query;
+    if (
+      [intentId, before].some(
+        (id) => id !== undefined && !/^[a-f0-9]{24}$/i.test(String(id)),
+      )
+    )
+      return res.status(400).json({ error: "Invalid selection filter" });
+    const page = await Intent.find({
       owner: req.id,
       ...(flightId ? { flightId } : {}),
+      ...(intentId || before
+        ? {
+            _id: {
+              ...(intentId ? { $eq: String(intentId) } : {}),
+              ...(before ? { $lt: String(before) } : {}),
+            },
+          }
+        : {}),
     })
-      .sort({ createdAt: -1 })
-      .limit(50)
+      .sort({ _id: -1 })
+      .limit(51)
       .lean();
+    const intents = page.slice(0, 50);
     const links = await Link.find({
       intent: { $in: intents.map((item) => item._id) },
     }).lean();
@@ -212,6 +248,7 @@ router.get(
       .lean();
     return res.json({
       success: true,
+      nextCursor: page.length > 50 ? String(intents.at(-1)._id) : null,
       data: intents.map((item) => {
         const link = links.find(
           (candidate) => String(candidate.intent) === String(item._id),
@@ -253,7 +290,15 @@ router.get(
           flightId: item.flightId,
           origin: item.origin,
           destination: item.destination,
+          departure: item.departure,
           createdAt: item.createdAt,
+          applicationStatus: application,
+          requestedAmountMinor:
+            history.find((event) => event.event === "loan.created")
+              ?.loanAmountMinor || null,
+          approvedAmountMinor:
+            history.find((event) => event.event === "loan.approved")
+              ?.loanAmountMinor || null,
           status:
             application === "review_required"
               ? application
@@ -264,9 +309,9 @@ router.get(
                     ? "booking_cancelled"
                     : "allocated_to_booking"
                 : funding && application === "approved_awaiting_funding"
-                  ? "funding_review_recorded"
+                  ? "funding_confirmed"
                   : application,
-          fundingStatus: funding ? "bank_review_recorded" : "not_verified",
+          fundingStatus: funding ? "provider_confirmed" : "not_verified",
           fundingReviewedAt: funding?.createdAt || null,
           fareReviewStatus: fare
             ? ["unavailable", "invalid_quote"].includes(fare.outcome)
@@ -375,6 +420,9 @@ router.get("/review", verifyAdminLoginToken, async (req, res) => {
   const reservations = await Reservation.find({
     _id: { $in: intents.map((item) => String(item._id)) },
   }).lean();
+  const preparations = await Preparation.find({
+    _id: { $in: intents.map((item) => String(item._id)) },
+  }).lean();
   const notes = await ReviewNote.find({
     intent: { $in: intents.map((item) => item._id) },
   })
@@ -391,6 +439,7 @@ router.get("/review", verifyAdminLoginToken, async (req, res) => {
       fareReviews,
       allocations,
       reservations,
+      preparations,
       notes,
       page: {
         hasMore: !searchedLink && window.length > 100,
@@ -476,6 +525,51 @@ router.post("/review/notes", verifyAdminLoginToken, async (req, res) => {
       message: "Review note saved. No funds, booking or ticket were changed.",
     });
 });
+router.post(
+  "/intents/:id/prepare",
+  verifyUserLoginToken,
+  activeCustomer,
+  validateFlightBooking,
+  validate,
+  async (req, res) => {
+    const { firm, api_key } = req.headers;
+    if (!(await verifyAPIToken(res, firm, api_key))) return;
+    try {
+      const data = await prepareCredit({
+        intentId: req.params.id,
+        userId: req.id,
+        firm,
+        apiKey: api_key,
+        input: req.body,
+      });
+      return res.json({ success: true, data });
+    } catch (error) {
+      if (error.status)
+        return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+  },
+);
+router.post(
+  "/intents/:id/match",
+  verifyUserLoginToken,
+  activeCustomer,
+  async (req, res) => {
+    try {
+      await consumeAuthAttempt("credit-match", String(req.id), 10, 900);
+      await matchCustomerLoan({
+        intentId: req.params.id,
+        userId: req.id,
+        loanReference: req.body?.loanReference,
+      });
+      return res.json({ success: true });
+    } catch (error) {
+      if (error.status)
+        return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+  },
+);
 router.post(
   "/intents/:id/book",
   verifyUserLoginToken,

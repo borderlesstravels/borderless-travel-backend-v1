@@ -6,7 +6,8 @@ const schema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    reviewedBy: { type: mongoose.Schema.Types.ObjectId, required: true },
+    // Absent when the automatic credit worker made the check.
+    reviewedBy: mongoose.Schema.Types.ObjectId,
     flightId: { type: String, required: true },
     amountMinor: String,
     fundingMinor: { type: String, required: true },
