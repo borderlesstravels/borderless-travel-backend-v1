@@ -8,6 +8,7 @@ const names = [
   "CreditFareReview",
   "CreditAllocation",
   "CreditReservation",
+  "CreditPreparation",
   "CreditReviewNote",
   "PaymentReceipt",
 ];

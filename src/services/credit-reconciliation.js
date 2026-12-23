@@ -100,6 +100,41 @@ async function recordFunding(input, adminId) {
     );
   }
 }
+// GoTrip confirmed that its signed loan.approved event is the funding trigger.
+async function recordProviderFunding(intentId) {
+  const { intent, link, approval } = await matchedApplication(intentId);
+  const amountMinor = approval.loanAmountMinor;
+  if (
+    approval.reportedDisbursedMinor &&
+    approval.reportedDisbursedMinor !== amountMinor
+  )
+    failure(409, "Approved and disbursed amounts conflict; review required");
+  const providerReference =
+    approval.providerTransactionReference || link.loanReference;
+  const existing = await Funding.findOne({ intent: intent._id });
+  if (existing) return existing;
+  const evidence = {
+    intent: String(intent._id),
+    source: "provider_approval",
+    providerReference,
+    bankReference: `gotrip-approval:${providerReference}`,
+    amountMinor,
+    currency: "NGN",
+    receivedAt: new Date(approval.occurredAt).toISOString(),
+    reason: "Signed GoTrip loan.approved event",
+  };
+  try {
+    return await Funding.create({
+      ...evidence,
+      evidenceHash: hash(JSON.stringify(evidence)),
+    });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const winner = await Funding.findOne({ intent: intent._id });
+    if (winner) return winner;
+    failure(409, "This loan already funds another selection");
+  }
+}
 async function recheckFare(intentId, adminId) {
   const { intent } = await matchedApplication(intentId);
   const user = await User.findById(intent.owner).select("status").lean();
@@ -179,4 +214,4 @@ async function recheckFare(intentId, adminId) {
     expiresAt: new Date(Date.now() + 300000),
   });
 }
-module.exports = { recordFunding, recheckFare };
+module.exports = { recordFunding, recordProviderFunding, recheckFare };

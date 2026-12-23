@@ -37,7 +37,15 @@ function checkCreditConfig(env, phase = "disabled") {
         (key) => env[key] === "true",
       ),
   );
+  if (env.GOTRIP_AUTO_FULFIL_ENABLED === "true") {
+    add("automatic fulfilment requires accounting", enabled[1]);
+    add("cron secret configured", !!env.CRON_SECRET?.trim());
+  }
   if (phase !== "disabled") {
+    add(
+      "traveller encryption key is 32 base64 bytes",
+      Buffer.from(env.CREDIT_TRAVELLER_KEY || "", "base64").length === 32,
+    );
     for (const name of [
       "DB_URI",
       "JWT_ADMIN_SECRET_KEY",

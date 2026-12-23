@@ -7,11 +7,17 @@ const schema = new mongoose.Schema(
       unique: true,
     },
     loanReference: { type: String, required: true, unique: true },
-    reviewedBy: { type: mongoose.Schema.Types.ObjectId, required: true },
+    source: { type: String, enum: ["staff", "customer"], default: "staff" },
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      required() {
+        return this.source !== "customer";
+      },
+    },
     reason: { type: String, required: true },
   },
   { timestamps: true },
 );
-// Immutable manual identity reconciliation. This is not payment confirmation.
+// Immutable identity reconciliation. This is not payment confirmation.
 module.exports =
   mongoose.models.CreditLink || mongoose.model("CreditLink", schema);
