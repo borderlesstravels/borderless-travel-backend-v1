@@ -6,6 +6,7 @@ const express = require("express");
 const requestIp = require("request-ip");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
+const { forwardAsyncErrors } = require("./async-routes");
 
 const userAuthRouter = require("../src/routes/website/user-auth-routes");
 const hostAuthRouter = require("../src/routes/website/host-auth-routes");
@@ -63,6 +64,10 @@ function parseExtraOrigins() {
 
 function createApp() {
   const app = express();
+  app.use((req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    return next();
+  });
   const allowedOrigins = [...DEFAULT_ORIGINS, ...parseExtraOrigins()];
 
   app.use(
@@ -88,13 +93,22 @@ function createApp() {
 
   app.use(requestIp.mw());
   app.use(cookieParser());
-  app.use(express.json({ limit: "10mb" }));
+  // Bounded raw bytes must be captured before JSON parsing for GoTrip HMAC.
+  app.use("/api/v1/credit/webhook", express.json({ limit: "256kb", inflate: false, verify(req, res, buffer) { req.rawBody = buffer; } }));
+  app.use("/api/v1/credit/webhook", (error, req, res, next) => {
+    if (!error) return next();
+    return res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid webhook body" });
+  });
+  app.use(express.json({ limit: "10mb", verify(req, res, buffer) {
+    if (req.path === "/api/v1/website/paystack-webhook") req.rawBody = buffer;
+  } }));
   app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
   // Email HTML templates only (uploads go to Cloudinary on Vercel)
   app.use("/email-templates", express.static("public/email-templates"));
 
   app.use("/api/v1/user-auth", userAuthRouter);
+  app.use("/api/v1/credit", require("../src/routes/website/credit-routes"));
   app.use("/api/v1/host-auth", hostAuthRouter);
   app.use("/api/v1/user-profile", userProfileRouter);
   app.use("/api/v1/host-app/profile", hostProfileRouter);
@@ -121,6 +135,11 @@ function createApp() {
   app.use("/api/v1/shortlet", shortletRouter);
   app.use("/api/v1/transfer", transferRouter);
   app.use("/api/v1/agent/onboarding", agentOnboardingRouter);
+
+  // Express 4 does not forward async rejections by itself.
+  for (const layer of app._router.stack) {
+    if (layer.handle?.stack) forwardAsyncErrors(layer.handle);
+  }
 
   app.get("/", (req, res) => {
     res.json({
