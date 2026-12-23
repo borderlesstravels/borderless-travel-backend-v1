@@ -101,6 +101,8 @@ async function prepareCredit({ intentId, userId, firm, apiKey, input }) {
   try {
     quote = await gateway.fetcher_tiqwa(
       `/flight/confirm_price/${encodeURIComponent(intent.flightId)}`,
+      {},
+      gateway.QUOTE_TIMEOUT_MS,
     );
   } catch {
     quote = null;

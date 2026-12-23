@@ -1,6 +1,10 @@
 const bcrypt = require("bcryptjs");
 const { log } = require("console");
-const { fetcher_tiqwa } = require("../../api/fetcher");
+const {
+  fetcher_tiqwa,
+  SEARCH_TIMEOUT_MS,
+  QUOTE_TIMEOUT_MS,
+} = require("../../api/fetcher");
 const { sender_tiqwa, sender_tiqwa_json } = require("../../api/sender");
 const FlightBooking = require("../../models/general/FlightBooking");
 const {
@@ -94,11 +98,16 @@ const fetchAirlines = async (req, res) => {
 const flightOfferSearch = async (req, res, next) => {
   const { firm, api_key } = req.headers;
   if (!(await verifyAPIToken(res, firm, api_key))) return;
-  const response = await fetcher_tiqwa("/flight/search", req.body);
+  const response = await fetcher_tiqwa(
+    "/flight/search",
+    req.body,
+    SEARCH_TIMEOUT_MS,
+  );
   if (!response) {
     return sendError(
       res,
-      "Unable to complete this request at this time. Please try again.",
+      "The flight search took too long. Please try again.",
+      504,
     );
   }
   if (response?.status === 200) {
@@ -157,11 +166,16 @@ const confirmFlightPrice = async (req, res) => {
   if (!(await verifyAPIToken(res, firm, api_key))) return;
 
   const { flight_id } = req.params;
-  const response = await fetcher_tiqwa(`/flight/confirm_price/${encodeURIComponent(flight_id)}`);
+  const response = await fetcher_tiqwa(
+    `/flight/confirm_price/${encodeURIComponent(flight_id)}`,
+    {},
+    QUOTE_TIMEOUT_MS,
+  );
   if (!response) {
     return sendError(
       res,
-      "Unable to complete this request at this time.Please try again.",
+      "We could not confirm this fare in time. Please try again.",
+      504,
     );
   }
   if (response?.status === 200) {

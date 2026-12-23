@@ -1,10 +1,14 @@
 const axios = require("axios");
 
-exports.fetcher_tiqwa = async (url, params = {}) => {
+// Live searches wait on several airlines. Stay under the 60 second function limit.
+exports.SEARCH_TIMEOUT_MS = 50000;
+exports.QUOTE_TIMEOUT_MS = 30000;
+
+exports.fetcher_tiqwa = async (url, params = {}, timeout = 15000) => {
   try {
     const response = await axios({
       method: "get",
-      timeout: 15000,
+      timeout,
       maxRedirects: 0,
       url: `${process.env.TIQWA_FLIGHT_API}${url}`,
       headers: { Authorization: `Bearer ${process.env.TIQWA_BEARER_TOKEN}` },
