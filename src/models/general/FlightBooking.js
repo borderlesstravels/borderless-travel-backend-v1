@@ -88,6 +88,12 @@ const flightBookingSchema = new Schema({
   action_by: {
     type: String,
   },
+  // Set only by the server after verifying a staff login. Staff bookings are
+  // settled from the provider wallet, so they have no customer payment record.
+  booking_source: {
+    type: String,
+    enum: ["staff"],
+  },
   created_at: {
     type: Date,
     default: Date.now,

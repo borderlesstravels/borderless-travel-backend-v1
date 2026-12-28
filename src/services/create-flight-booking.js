@@ -29,6 +29,7 @@ async function createFlightBooking({
   apiKey,
   offer,
   body,
+  staffId,
   returnProviderResponse = false,
 }) {
   const result = (booking, attempt) => {
@@ -164,7 +165,8 @@ async function createFlightBooking({
                 ? "return"
                 : "one-way",
             is_multicity: provider.is_multicity,
-            payment_status: "pending",
+            payment_status: staffId ? "paid" : "pending",
+            ...(staffId && { booking_source: "staff", action_by: String(staffId) }),
             currency: provider.currency,
             price: totalMinor / 100,
             status: provider.status,

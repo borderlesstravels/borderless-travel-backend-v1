@@ -311,7 +311,7 @@ const bookFlight = async (req, res, next) => {
   try {
     const { createFlightBooking } = require("../../services/create-flight-booking");
     const newBooking = await createFlightBooking({
-      firm, apiKey: api_key, offer: req.params.flight_id, body: req.body,
+      firm, apiKey: api_key, offer: req.params.flight_id, body: req.body, staffId: req.staffId,
     });
     const contact = newBooking.contact_details;
     req.body = {
