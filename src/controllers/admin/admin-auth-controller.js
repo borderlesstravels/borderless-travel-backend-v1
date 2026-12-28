@@ -147,30 +147,28 @@ const loginAdminAttempt = async (req, res, next) => {
   next();
 };
 
-const generateAdminLoginToken = async (req, res, next) => {
+// The live admin page still shows a code box after the password. Nothing is
+// checked there: any value continues, using the one-time login_challenge.
+const passwordAcceptedMessage = "Password accepted. No code is needed: type 0000 to continue.";
+const startAdminLogin = async (req, res) => {
   try {
-    const { userId, login_challenge } = req.body;
-    if (typeof userId !== "string" && typeof userId?.toHexString !== "function") return sendError(res, "Invalid admin identity", 400);
-    const admin = await Admin.findById(userId);
-    if (!admin) return sendError(res, "Invalid login verification", 401);
-    const { startAdminChallenge, resendAdminChallenge } = require("../../services/admin-login-challenge");
-    const challenge = req.adminPasswordVerifiedId === String(admin._id)
-      ? await startAdminChallenge(admin) : await resendAdminChallenge(admin, login_challenge);
-    const user = admin.toObject(); delete user.password;
-    req.body = { user, ...challenge };
-    return next();
+    const admin = await Admin.findById(req.adminPasswordVerifiedId);
+    if (!admin) return sendError(res, "Invalid login", 401);
+    const challenge = await require("../../services/admin-login-challenge").startAdminChallenge(admin);
+    return res.status(200).json({ success: true, message: passwordAcceptedMessage, adminId: admin._id, ...challenge });
   } catch (error) {
-    return sendError(res, error.status ? error.message : "Unable to prepare login verification", error.status || 503);
+    return sendError(res, error.status ? error.message : "Unable to prepare login", error.status || 503);
   }
 };
+const adminCodeNotNeeded = (req, res) => res.status(200).json({ success: true, message: passwordAcceptedMessage });
 
 const verifyLoginAttempt = async (req, res, next) => {
   try {
-    const { userId, login_challenge, otp } = req.body;
+    const { userId, login_challenge } = req.body;
     if (typeof userId !== "string" || !isValidObjectId(userId)) return sendError(res, "Invalid login verification", 401);
     const admin = await Admin.findById(userId);
     if (!admin) return sendError(res, "Invalid login verification", 401);
-    await require("../../services/admin-login-challenge").consumeAdminChallenge(admin, login_challenge, otp);
+    await require("../../services/admin-login-challenge").consumeAdminChallenge(admin, login_challenge);
     const safeAdmin = admin.toObject(); delete safeAdmin.password;
     req.body = { admin: safeAdmin };
     return next();
@@ -302,7 +300,8 @@ module.exports = {
   resetPassword,
 
   loginAdminAttempt,
-  generateAdminLoginToken,
+  startAdminLogin,
+  adminCodeNotNeeded,
 
   verifyLoginAttempt,
   logAdminIn,

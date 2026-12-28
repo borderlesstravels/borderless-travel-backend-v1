@@ -10,7 +10,8 @@ const {
   resetPassword,
   isAdminLogin,
   logoutAdmin,
-  generateAdminLoginToken,
+  startAdminLogin,
+  adminCodeNotNeeded,
   verifyLoginAttempt,
   loginAdminAttempt,
   logAdminIn,
@@ -21,7 +22,6 @@ const {
   emailVerifiedEmail,
   resetPasswordEmail,
   passwordUpdatedEmail,
-  loginVerificationEmail,
   loginSuccessfulEmail,
   accountVerificationEmail,
 } = require("../../services/emailServices");
@@ -52,15 +52,13 @@ router.post(
   validateAdminLoginType,
   authLimit("admin-login", req => req.body.existingAdmin?._id),
   loginAdminAttempt,
-  generateAdminLoginToken,
-  loginVerificationEmail
+  startAdminLogin
 );
 
 router.post(
   "/resend-login-otp",
   authLimit("admin-otp-send", req => req.body.userId, 5, 900),
-  generateAdminLoginToken,
-  loginVerificationEmail
+  adminCodeNotNeeded
 );
 router.post(
   "/verify-login",

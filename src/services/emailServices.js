@@ -13,9 +13,6 @@ const {
   verifyEmailCodeTemp,
 } = require("../../public/email-templates/auth/signup/verifyEmailCode.template");
 const {
-  verifyLoginCodeTemp,
-} = require("../../public/email-templates/auth/login/verifyLoginCode.template");
-const {
   loginVerifiedTemp,
 } = require("../../public/email-templates/auth/login/loginVerified.template");
 const {
@@ -233,39 +230,6 @@ const passwordUpdatedEmail = async (req, res) => {
 };
 
 // Login
-const loginVerificationEmail = async (req, res) => {
-  const { user, otp } = req.body;
-  const email = user.email;
-  const fName = user.first_name;
-  const optChar1 = otp.charAt(0);
-  const optChar2 = otp.charAt(1);
-  const optChar3 = otp.charAt(2);
-  const optChar4 = otp.charAt(3);
-  const subject = `Your Borderless Login Code`;
-  const email_body = verifyLoginCodeTemp(
-    fName,
-    optChar1,
-    optChar2,
-    optChar3,
-    optChar4
-  );
-  try {
-    await sendEmail(subject, email_body, email);
-    return res.status(200).json({
-      success: true,
-      message: `Login verification code sent to your email - ${email}`,
-      adminId: user._id,
-      login_challenge: req.body.login_challenge,
-    });
-  } catch (error) {
-    console.error("OTP email failed:", error.message || error);
-    return res.status(500).json({
-      success: false,
-      message:
-        "Unable to send verification code right now. Please try again in a moment.",
-    });
-  }
-};
 const loginSuccessfulEmail = async (req, res) => {
   const { user, token } = req.body;
   const email = user.email;
@@ -580,7 +544,6 @@ module.exports = {
 
   resetPasswordEmail,
   passwordUpdatedEmail,
-  loginVerificationEmail,
   loginSuccessfulEmail,
   contactUsEmail,
 
