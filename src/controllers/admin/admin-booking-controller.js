@@ -20,7 +20,15 @@ const allFlightBookings = async (req, res) => {
   if (!req.id) return sendError(res, "Admin authentication required", 401);
   const { firm, api_key } = req.headers;
   if (!(await verifyAPIToken(res, firm, api_key))) return;
-  const bookings = await FlightBooking.find({ firm }).select("-api_key").limit(Math.min(100, Math.max(1, Number(req.query.limit) || 50)));
+  const { before } = req.query;
+  const filter = { firm };
+  if (before !== undefined) {
+    if (typeof before !== "string" || !/^[a-f\d]{24}$/i.test(before)) return sendError(res, "Invalid page cursor", 400);
+    filter._id = { $lt: before };
+  }
+  // Newest first: a new booking must be on the first page so staff can ticket it.
+  const bookings = await FlightBooking.find(filter).select("-api_key").sort({ _id: -1 })
+    .limit(Math.min(100, Math.max(1, Math.floor(Number(req.query.limit)) || 50)));
   return sendSuccess(res, "Successfully fetched flight bookings", bookings);
 };
 

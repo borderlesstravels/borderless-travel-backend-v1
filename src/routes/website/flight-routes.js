@@ -21,6 +21,9 @@ const {
 const {
   verifyUserLoginToken,
 } = require("../../controllers/website/user-auth-controller");
+const {
+  verifyAdminLoginToken,
+} = require("../../controllers/admin/admin-auth-controller");
 const { bookingCreatedEmail } = require("../../services/emailServices");
 
 const router = express.Router();
@@ -46,8 +49,18 @@ router.post(
   flightOfferSearchMultiCity,
 );
 router.get("/confirm-price/:flight_id", confirmFlightPrice);
+// The admin site books with ?admin=true. The flag proves nothing by itself, so
+// require a valid staff login before any provider reservation is made.
+const verifyStaffBooking = (req, res, next) => {
+  if (req.query.admin === undefined) return next();
+  return verifyAdminLoginToken(req, res, () => {
+    req.staffId = req.id;
+    next();
+  });
+};
 router.post(
   "/book-flight/:flight_id",
+  verifyStaffBooking,
   validateFlightBooking,
   validate,
   bookFlight,

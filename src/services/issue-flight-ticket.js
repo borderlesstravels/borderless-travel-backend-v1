@@ -30,22 +30,24 @@ async function issueFlightTicket({ firm, reference, admin }) {
   ) {
     throw new PaymentError("Only a paid, active booking can be ticketed", 409);
   }
+  // Staff bookings are paid from the provider wallet when the ticket is issued.
+  const staffBooking = booking.booking_source === "staff";
   const payments = await Payment.find({
     booking_reference: reference,
     service_name: "flight",
   }).limit(2);
-  if (payments.length !== 1)
+  if (payments.length !== 1 && !(staffBooking && !payments.length))
     throw new PaymentError(
       "Payment requires reconciliation before ticketing",
       409,
     );
   const payment = payments[0];
   // A historical local paid flag is not proof of money received.
-  if (payment.funding_source === "gotrip") {
+  if (payment?.funding_source === "gotrip") {
     if (process.env.GOTRIP_TICKETING_ENABLED !== "true")
       throw new PaymentError("Credit ticketing is not enabled", 503);
     await require("./allocate-credit").validateCreditPayment(booking, payment);
-  } else {
+  } else if (payment) {
     validateTransaction(
       await verifyPaystack(payment.transaction_reference),
       booking,
@@ -85,7 +87,7 @@ async function issueFlightTicket({ firm, reference, admin }) {
       );
     }
     if (
-      payment.funding_source === "gotrip" &&
+      payment?.funding_source === "gotrip" &&
       (response.data.currency !== "NGN" ||
         require("./payment-integrity").minorUnits(response.data.amount) !==
           require("./payment-integrity").minorUnits(booking.price))
